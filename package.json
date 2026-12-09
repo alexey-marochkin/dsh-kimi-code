@@ -1,0 +1,65 @@
+{
+  "name": "@devos-dsh/dsh-kimi-code",
+  "version": "0.1.1",
+  "description": "Провайдер моделей DeepSeek Harness по подписке Kimi Code",
+  "type": "module",
+  "engines": {
+    "dsh": ">=0.2.2-rc.3 <0.4.0-0"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.js",
+    "core.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test --test-isolation=none test/*.test.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings-models",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-model-selection"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.3",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.2.2-rc.3",
+    "@deepseek-ai/dsh-settings": ">=0.2.2-rc.3",
+    "@deepseek-ai/dsh-credentials": ">=0.2.2-rc.3",
+    "@deepseek-ai/schemastery": "~3.19.0",
+    "@earendil-works/pi-ai": "1.3.0"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alexey-marochkin/dsh-kimi-code.git"
+  },
+  "homepage": "https://devos.aicent.ru/dsh-plugins/dsh-kimi-code/",
+  "bugs": {
+    "url": "https://github.com/alexey-marochkin/dsh-kimi-code/issues"
+  }
+}
