@@ -14,6 +14,8 @@ export const Config = z.object({ providers: z.dict(z.object({ enabled: z.boolean
 const key = credentialKey(ROUTE, 'subscription');
 const path = ['providers', ROUTE];
 const DRAFT_TTL_MS = 5 * 60 * 1000;
+// Снимок каталога старше этого срока перечитывается в фоне: новые модели Kimi появляются без ручного обновления.
+const CATALOG_TTL_MS = 6 * 60 * 60 * 1000;
 const errors = /^(?:INVALID_KEY|INVALID_PLAN|INVALID_REQUEST|INVALID_CATALOG|NO_MODELS|INVALID_RESPONSE|NETWORK_ERROR|NOT_CONNECTED|BUSY|DRAFT_EXPIRED|QUOTA_UNAVAILABLE|KIMI_HTTP_\d{3})$/;
 
 // Определяет каталог профиля: переменная DSH_PROFILE_DIR, иначе DSH_HOME/profiles/<профиль>.
@@ -103,6 +105,7 @@ export async function apply(ctx, config) {
   const settingsNs = ctx.fiber.entry.options.id;
   const lifetime = new AbortController();
   let busy = false;
+  let refreshing = false;
   let draft;
   let grant = await read();
   let profiles = buildProfiles(enabled() ? grant : undefined);
@@ -146,7 +149,29 @@ export async function apply(ctx, config) {
   async function catalogue(input, signal) {
     const rows = selectModels(input.tier, await getKimi(input, 'models', { signal, logger: writeJournal }));
     if (!rows.length) throw new Error('NO_MODELS');
-    return { ...input, rows };
+    return { ...input, rows, cataloguedAt: Date.now() };
+  }
+
+  // Перечитывает устаревший снимок каталога в фоне; неудача лишь откладывает повтор до следующего цикла TTL.
+  async function refreshStale() {
+    if (refreshing || busy || !grant || !enabled() || lifetime.signal.aborted) return;
+    const age = typeof grant.cataloguedAt === 'number' ? Date.now() - grant.cataloguedAt : Number.POSITIVE_INFINITY;
+    if (age <= CATALOG_TTL_MS) return;
+    refreshing = true;
+    try {
+      const current = grant;
+      const next = await catalogue({ apiKey: current.apiKey, region: current.region, tier: current.tier }, lifetime.signal);
+      if (lifetime.signal.aborted || grant !== current || !enabled()) return;
+      await ctx.credentials.modifyRecord(key, async () => ({ kind: 'grant', payload: next }));
+      if (lifetime.signal.aborted || grant !== current) return;
+      grant = next;
+      publish();
+    } catch {
+      // Откладывает повтор, не трогая действующее подключение и интерфейс.
+      if (grant) grant = { ...grant, cataloguedAt: Date.now() };
+    } finally {
+      refreshing = false;
+    }
   }
 
   // Удаляет черновой ключ из памяти и останавливает таймер его хранения.
@@ -200,7 +225,10 @@ export async function apply(ctx, config) {
     const signal = AbortSignal.any([lifetime.signal, request.signal]);
     const headers = { 'Cache-Control': 'no-store' };
     try {
-      if (action === 'status') return Response.json(status(), { headers });
+      if (action === 'status') {
+        void refreshStale();
+        return Response.json(status(), { headers });
+      }
       if (action === 'quota') {
         const current = grant;
         if (!current || !enabled()) throw new Error('NOT_CONNECTED');
@@ -246,4 +274,5 @@ export async function apply(ctx, config) {
   for (const action of ['status', 'connect', 'apply', 'cancel', 'disconnect', 'refresh', 'quota']) {
     ctx.connection.fetch.register({ path: `/api/${ROUTE}/${action}`, methods: [['status', 'quota'].includes(action) ? 'GET' : 'POST'], requestBody: 'buffered', fetch: request => handle(action, request) });
   }
+  void refreshStale();
 }

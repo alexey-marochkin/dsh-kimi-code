@@ -20,14 +20,24 @@ test('принимает только ключ Kimi Code, известный т�
 
 test('каталог учитывает сервер, контекст и модели тарифа', () => {
   const plus = selectModels('plus', { data });
-  assert.deepEqual(plus.map(row => row.id), ['k3.1-pro', 'k3-256k', 'kimi-for-coding']);
+  assert.deepEqual(plus.map(row => row.id), ['k3.1-pro', 'k3-256k', 'kimi-for-coding', 'unknown']);
   assert.equal(plus[0].contextWindow, 262144);
   assert.equal(plus[1].contextWindow, 200000);
   assert.equal(selectModels('pro', { data })[0].contextWindow, 1048576);
   assert.equal(selectModels('pro', { data })[1].id, 'k3.1-pro-highspeed');
-  assert.deepEqual(selectModels('andante', { data }).map(row => row.id), ['kimi-for-coding']);
+  assert.deepEqual(selectModels('andante', { data }).map(row => row.id), ['kimi-for-coding', 'unknown']);
   assert.deepEqual(selectModels('plus', { data: [] }), []);
   assert.throws(() => selectModels('plus', { models: [] }), /INVALID_CATALOG/);
+});
+
+test('каталог пропускает новые модели Kimi с именем из идентификатора и консервативными умолчаниями', () => {
+  const catalog = { data: [{ id: 'k3.2-flash' }, { id: 'kimi-next-2' }] };
+  const rows = selectModels('plus', catalog);
+  assert.deepEqual(rows.map(row => row.name), ['Kimi K3.2 Flash', 'Kimi Next 2']);
+  assert.equal(rows[0].contextWindow, 1048576);
+  assert.equal(rows[0].effort, 'high');
+  assert.equal(rows[0].image, true);
+  assert.deepEqual(selectModels('andante', catalog).map(row => row.id), rows.map(row => row.id));
 });
 
 test('каталог включает изображения, если сервер их не запретил', () => {

@@ -97,22 +97,43 @@ export function appendJournal(profileDir, entry, { limit = 1024 * 1024 } = {}) {
   return file;
 }
 
-// Пересекает ответ сервера с известными моделями и консервативными лимитами выбранного тарифа.
+// Собирает отображаемое имя для новой модели Kimi из её идентификатора.
+function deriveModelName(id) {
+  const slug = id.replace(/^kimi-/, '').replace(/[-_]+/g, ' ');
+  return `Kimi ${slug.replace(/\b\w/g, char => char.toUpperCase())}`;
+}
+
+// Проецирует строку каталога сервера на консервативные лимиты выбранного тарифа и умолчания модели.
+function projectModelRow(rank, row, meta) {
+  const { id } = row;
+  const { name, maxContext, effort } = meta;
+  const planContext = rank === 1 && ['k3.1-pro', 'k3'].includes(id) ? SMALL : maxContext;
+  const capacity = row.limit?.context ?? row.context_length ?? row.context_window ?? row.contextWindow ?? row.max_input_tokens;
+  // Все модели Kimi Code принимают изображения; отключаем только при явном отказе сервера.
+  const image = row.supports_image_in === false ? false : !Array.isArray(row.modalities?.input) || row.modalities.input.includes('image');
+  const allowedEfforts = Array.isArray(row.reasoning?.effort?.valid) ? ['low', 'high', 'max'].filter(level => row.reasoning.effort.valid.includes(level)) : ['low', 'high', 'max'];
+  const defaultEffort = allowedEfforts.includes(effort) ? effort : allowedEfforts[0];
+  return { id, name, image, effort: effort ? defaultEffort : null, allowedEfforts, contextWindow: Number.isSafeInteger(capacity) && capacity > 0 ? Math.min(capacity, planContext) : planContext };
+}
+
+// Пересекает ответ сервера с тарифом; известные модели сохраняют справочные имена и пороги,
+// новые модели Kimi проходят с производными умолчаниями, чтобы не ждать обновления плагина.
 export function selectModels(tier, catalog) {
   if (!Array.isArray(catalog?.data)) throw new Error('INVALID_CATALOG');
   const rank = TIERS.indexOf(tier);
   const remote = new Map(catalog.data.filter(row => typeof row?.id === 'string').map(row => [row.id, row]));
-  return MODELS.flatMap(([id, name, minRank, maxContext, effort]) => {
-    if (rank < minRank || !remote.has(id)) return [];
-    const row = remote.get(id);
-    const planContext = rank === 1 && ['k3.1-pro', 'k3'].includes(id) ? SMALL : maxContext;
-    const capacity = row.limit?.context ?? row.context_length ?? row.context_window ?? row.contextWindow ?? row.max_input_tokens;
-    // Все модели Kimi Code принимают изображения; отключаем только при явном отказе сервера.
-    const image = row.supports_image_in === false ? false : !Array.isArray(row.modalities?.input) || row.modalities.input.includes('image');
-    const allowedEfforts = Array.isArray(row.reasoning?.effort?.valid) ? ['low', 'high', 'max'].filter(level => row.reasoning.effort.valid.includes(level)) : ['low', 'high', 'max'];
-    const defaultEffort = allowedEfforts.includes(effort) ? effort : allowedEfforts[0];
-    return [{ id, name, image, effort: effort ? defaultEffort : null, allowedEfforts, contextWindow: Number.isSafeInteger(capacity) && capacity > 0 ? Math.min(capacity, planContext) : planContext }];
-  });
+  const rows = [];
+  for (const [id, name, minRank, maxContext, effort] of MODELS) {
+    if (rank < minRank || !remote.has(id)) continue;
+    rows.push(projectModelRow(rank, remote.get(id), { name, maxContext, effort }));
+  }
+  // Известные справочнику модели не дублируются проходом новых, даже если тариф их скрыл.
+  const seen = new Set(MODELS.map(([id]) => id));
+  for (const [id, row] of remote) {
+    if (seen.has(id)) continue;
+    rows.push(projectModelRow(rank, row, { name: deriveModelName(id), maxContext: LARGE, effort: 'high' }));
+  }
+  return rows;
 }
 
 // Собирает метаданные Responses; у HighSpeed уровня K2.7 переключатель усилия не заявлен.

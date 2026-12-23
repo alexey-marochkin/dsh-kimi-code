@@ -1,6 +1,6 @@
 {
   "name": "@devos-dsh/dsh-kimi-code",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Провайдер моделей DeepSeek Harness по подписке Kimi Code",
   "type": "module",
   "engines": {

@@ -115,7 +115,7 @@ test('Host не заменяет подключение при отказе API 
 
 test('Host держит один черновик; отмена и устаревшие ID не меняют действующий ключ', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'k3.1-pro' }] }));
-  const old = { kind: 'grant', payload: { ...input, rows: [{ id: 'k3', allowedEfforts: [] }] } };
+  const old = { kind: 'grant', payload: { ...input, cataloguedAt: Date.now(), rows: [{ id: 'k3', allowedEfforts: [] }] } };
   const enabled = { [ROUTE]: { enabled: true } };
   const host = await fixture(old, enabled);
   const first = (await host.call('connect', { ...input, apiKey: 'sk-kimi-unitTestAlternate' })).body;
@@ -128,6 +128,17 @@ test('Host держит один черновик; отмена и устаре�
   assert.deepEqual((await host.call('apply', { draftId: second.draftId })).body, { error: 'DRAFT_EXPIRED' });
   assert.equal(host.record, old);
   assert.equal(host.providers, enabled);
+});
+
+test('Host сам перечитывает устаревший каталог и подхватывает новые модели Kimi', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ id: 'k3.1-pro' }, { id: 'k3.2-flash' }] }));
+  const stale = { kind: 'grant', payload: { ...input, cataloguedAt: Date.now() - 7 * 60 * 60 * 1000, rows: [{ id: 'k3.1-pro' }] } };
+  const host = await fixture(stale, { [ROUTE]: { enabled: true } });
+  for (let i = 0; i < 100 && host.record.payload.rows.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 1));
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(host.record.payload.rows.map(row => row.id), ['k3.1-pro', 'k3.2-flash']);
+  assert.equal((await host.call('status')).body.modelCount, 2);
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
 test('Host не сохраняет просроченный или прерванный при применении черновик', async t => {
