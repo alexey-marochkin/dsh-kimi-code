@@ -93,8 +93,9 @@ function buildProfiles(grant) {
     provider: ROUTE, displayName: TITLE, piProvider: provider,
     apiKey: grant?.apiKey, modelErrors: new Map(), configuredMaxTokens: new Map(), streamIdleTimeoutMs: 300000,
     // Kimi Code отклоняет тело больше 2 МБ: бюджет изображений держим с запасом под текст и инструменты.
+    // requestImageBudgetCount обязателен для PiAiAdapter (иначе расчёт бюджета даёт NaN), а maxImageBytes — внутреннее поле профиля.
     maxRequestImageBytes: 1048576, maxRequestImages: 5, imageOffloadCountQuantum: 5,
-    requestImagePixelBudget: 4194304, requestImageMaxBytes: 786432,
+    requestImageBudgetCount: 5, requestImagePixelBudget: 4194304, maxImageBytes: 786432,
   }]]);
 }
 

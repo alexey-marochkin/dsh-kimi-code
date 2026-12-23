@@ -90,6 +90,11 @@ test('Host проверяет ключ до сохранения, восстан
   const restarted = await fixture(host.record, host.providers);
   assert.equal((await restarted.call('status')).body.connected, true);
   assert.deepEqual(restarted.adapter.options.profiles().get(ROUTE).piProvider.getModels().map(x => x.id), ['k3.1-pro']);
+  const profile = restarted.adapter.options.profiles().get(ROUTE);
+  assert.equal(Number.isSafeInteger(profile.requestImageBudgetCount) && profile.requestImageBudgetCount > 0, true);
+  assert.equal(Number.isSafeInteger(profile.maxImageBytes) && profile.maxImageBytes > 0, true);
+  const perImageBytes = Math.min(Math.floor(profile.maxRequestImageBytes / profile.requestImageBudgetCount / 4) * 3, profile.maxImageBytes);
+  assert.equal(Number.isSafeInteger(perImageBytes) && perImageBytes > 0, true);
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal((await restarted.call('disconnect')).body.connected, false);
   assert.equal(restarted.record, undefined);
