@@ -99,8 +99,25 @@ function buildProfiles(grant) {
   }]]);
 }
 
+// Проверяет доступность реальных API-ручек провайдера моделей и публикует вердикт в __DEVOS_API_HEALTH__.
+function reportKimiApiHealth(ctx) {
+  const handles = [
+    { id: 'llm.registerConfigurableProviders', kind: 'critical', ok: typeof ctx?.llm?.registerConfigurableProviders === 'function' },
+    { id: 'credentials.readRecord', kind: 'critical', ok: typeof ctx?.credentials?.readRecord === 'function' },
+    { id: 'connection.fetch.register', kind: 'critical', ok: typeof ctx?.connection?.fetch?.register === 'function' },
+    { id: 'settings.configure', kind: 'critical', ok: typeof ctx?.settings?.configure === 'function' },
+  ];
+  const missing = handles.filter(h => !h.ok && h.kind === 'critical').map(h => h.id);
+  const store = globalThis.__DEVOS_API_HEALTH__ || (globalThis.__DEVOS_API_HEALTH__ = Object.create(null));
+  store['@devos-dsh/dsh-kimi-code'] = {
+    ...(store['@devos-dsh/dsh-kimi-code'] || {}),
+    host: { version: '0.1.4', ok: missing.length === 0, handles, missing, degraded: [], checkedAt: Date.now() },
+  };
+}
+
 // Регистрирует один подписочный маршрут; ключ и проверенный каталог хранятся вместе в DSH credentials.
 export async function apply(ctx, config) {
+  reportKimiApiHealth(ctx);
   const read = async () => (await ctx.credentials.readRecord(key))?.payload;
   const enabled = () => config.providers.get()[ROUTE]?.enabled === true;
   const settingsNs = ctx.fiber.entry.options.id;
